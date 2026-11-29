@@ -321,9 +321,16 @@ function updateDesktopTimers(){
   }else{timer.textContent=fmtTime(seconds);timer.classList.remove('expired');}
  }
 }
+let displayedOrderWindow;
 function renderOrdersDesk(){
  const list=$('ordersDeskList');
- const orders=state.orders.slice().sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).slice(0,75);
+ const period=orderBusinessWindow();
+ displayedOrderWindow=period?.start;
+ if(!period){list.textContent='Yeni sipariş dönemi saat 10.00’da başlar.';return;}
+ const orders=state.orders.filter(order=>{
+  const time=Date.parse(order.created_at);
+  return time>=Date.parse(period.start)&&time<Date.parse(period.end);
+ }).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).slice(0,75);
  list.innerHTML=orders.length?orders.map(o=>{
   const link=state.links.find(l=>l.order_id===o.id);
   const sess=state.sessions.find(s=>s.id===link?.session_id);
@@ -591,7 +598,7 @@ function updateOutstanding(){
  const count=$('outstandingCount');
  if(count.textContent!==label)count.textContent=label;
 }
-function tick(){if($('app').hidden)return;updateOutstanding();for(const s of state.sessions.filter(s=>!s.ended_at)){const e=elapsed(s),a=document.querySelector(`[data-timer="${s.id}"]`),b=document.querySelector(`[data-left="${s.id}"]`),c=document.querySelector(`[data-amount="${s.id}"]`),t=$(`tag-${s.table_id}`);if(a)a.textContent=fmtTime(e);if(b){const left=s.planned_seconds-e;b.textContent=left>0?fmtTime(left):'SÜRE DOLDU · +'+fmtTime(-left);b.style.color=left<=0?'#ff6369':'';if(t){t.classList.toggle('expired',left<=0);t.textContent=left<=0?'⏰ SÜRE DOLDU':'● DOLU'}}if(c)c.textContent=money(gameAmount(s));const total=document.querySelector(`[data-total="${s.id}"]`);if(total)total.textContent=money(gameAmount(s)+productAmount(s.id));}updateDesktopTimers();}
+function tick(){if($('app').hidden)return;if(currentDeskTab==='orders'&&displayedOrderWindow!==orderBusinessWindow()?.start)renderOrdersDesk();updateOutstanding();for(const s of state.sessions.filter(s=>!s.ended_at)){const e=elapsed(s),a=document.querySelector(`[data-timer="${s.id}"]`),b=document.querySelector(`[data-left="${s.id}"]`),c=document.querySelector(`[data-amount="${s.id}"]`),t=$(`tag-${s.table_id}`);if(a)a.textContent=fmtTime(e);if(b){const left=s.planned_seconds-e;b.textContent=left>0?fmtTime(left):'SÜRE DOLDU · +'+fmtTime(-left);b.style.color=left<=0?'#ff6369':'';if(t){t.classList.toggle('expired',left<=0);t.textContent=left<=0?'⏰ SÜRE DOLDU':'● DOLU'}}if(c)c.textContent=money(gameAmount(s));const total=document.querySelector(`[data-total="${s.id}"]`);if(total)total.textContent=money(gameAmount(s)+productAmount(s.id));}updateDesktopTimers();}
 $('refresh').onclick=()=>reload();setInterval(()=>{if(!$('app').hidden)tick()},1000);setInterval(()=>{if(!$('app').hidden&&!bulkWorking)reload(true)},15000);
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
 $('newTable').onclick=()=>{$('tableForm').reset();$('tableSort').value=state.tables.length?Math.max(...state.tables.map(t=>Number(t.sort_order)||0))+1:1;$('tableId').value='';$('tableColor').value='#84232b';$('tableDevice').value='playstation';for(let i=1;i<=4;i++){$('short'+i).value=0;$('round'+i).value=5;}$('tableTitle').textContent='Yeni Masa Ekle';$('tableDialog').showModal()};

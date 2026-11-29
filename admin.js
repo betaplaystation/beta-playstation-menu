@@ -76,7 +76,10 @@ async function checkNewOrders(){
  if(!db||$('#dashboard').classList.contains('hidden')||monitorBusy)return;
  monitorBusy=true;
  try{
-  const {data,error}=await db.from('orders').select('id,status,loca_code').order('created_at',{ascending:false}).limit(100);
+  const period=orderBusinessWindow();
+  if(!period)return;
+  const {data,error}=await db.from('orders').select('id,status,loca_code')
+   .gte('created_at',period.start).lt('created_at',period.end).order('created_at',{ascending:false}).limit(100);
   if(error)throw error;
   const nextIds=new Set((data||[]).map(o=>o.id));
   if(knownOrderIds!==null){
@@ -113,7 +116,7 @@ window.addEventListener('focus',()=>{checkNewOrders();if(!$('#ordersView').class
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkNewOrders();if(!$('#ordersView').classList.contains('hidden'))loadOrders()}});
 
 const finishedOrderStatuses=['delivered','cancelled'];
-let showArchivedOrders=false,orderLoadSequence=0,archiveWriteBusy=false;
+let archiveAvailable=true,showArchivedOrders=false,orderLoadSequence=0,archiveWriteBusy=false;
 async function changeOrderArchive(archive,id=null){
  if(archiveWriteBusy)return;
  if(archive&&!id&&!confirm('Teslim edilen ve iptal edilen siparişler arşive taşınsın mı?'))return;
@@ -138,11 +141,29 @@ async function loadOrders(){
  if(!db||archiveWriteBusy||$('#ordersView').classList.contains('hidden')||$('#dashboard').classList.contains('hidden'))return;
  const el=$('#ordersList');
  const sequence=++orderLoadSequence;
- const query=db.from('orders').select('id,loca_code,status,total,note,created_at,order_items(product_name,qty,unit_price)');
- const {data,error}=await (showArchivedOrders?query.not('archived_at','is',null):query.is('archived_at',null))
-  .order('created_at',{ascending:false}).limit(100);
+ const period=orderBusinessWindow();
+ if(!showArchivedOrders&&!period){
+  el.textContent='Yeni sipariş dönemi saat 10.00’da başlar.';
+  return;
+ }
+ const load=(withArchive)=>{
+  let query=db.from('orders').select('id,loca_code,status,total,note,created_at,order_items(product_name,qty,unit_price)');
+  if(withArchive)query=showArchivedOrders?query.not('archived_at','is',null):query.is('archived_at',null);
+  if(!showArchivedOrders)query=query.gte('created_at',period.start).lt('created_at',period.end);
+  return query.order('created_at',{ascending:false}).limit(100);
+ };
+ let {data,error}=await load(archiveAvailable);
  if(sequence!==orderLoadSequence)return;
- if(error){el.textContent='Siparişler alınamadı: '+error.message+' (siparis-kurulum.sql çalıştırıldı mı?)';return}
+ if(archiveAvailable&&['42703','PGRST204'].includes(error?.code)){
+  archiveAvailable=false;
+  showArchivedOrders=false;
+  $('#archiveFinishedOrders').hidden=true;
+  $('#toggleOrderArchive').hidden=true;
+  if(!period){el.textContent='Yeni sipariş dönemi saat 10.00’da başlar.';return;}
+  ({data,error}=await load(false));
+ }
+ if(sequence!==orderLoadSequence)return;
+ if(error){el.textContent='Siparişler alınamadı: '+error.message;return;}
  el.replaceChildren();
  if(!data.length){el.textContent=showArchivedOrders?'Arşivde sipariş yok.':'Listede sipariş yok.';return}
  for(const o of data){
@@ -153,10 +174,10 @@ async function loadOrders(){
   if(o.note){const d=document.createElement('p');d.textContent='Not: '+o.note;card.append(d)}
   const sel=document.createElement('select');sel.setAttribute('aria-label','Sipariş durumu');
   for(const [key,label] of Object.entries(statusLabels)){const opt=document.createElement('option');opt.value=key;opt.textContent=label;sel.append(opt)}sel.value=o.status;
-  sel.onchange=async()=>{sel.disabled=true;const {error}=await db.from('orders').update({status:sel.value}).eq('id',o.id).is('archived_at',null);if(error)message(error.message,true);sel.disabled=false;await loadOrders()};
+  sel.onchange=async()=>{sel.disabled=true;const update=db.from('orders').update({status:sel.value}).eq('id',o.id);const {error}=await (archiveAvailable?update.is('archived_at',null):update);if(error)message(error.message,true);sel.disabled=false;await loadOrders()};
   sel.disabled=showArchivedOrders;
   card.append(sel);
-  if(showArchivedOrders||finishedOrderStatuses.includes(o.status)){
+  if(archiveAvailable&&(showArchivedOrders||finishedOrderStatuses.includes(o.status))){
    const archiveButton=document.createElement('button');
    const archive=!showArchivedOrders;
    archiveButton.type='button';
