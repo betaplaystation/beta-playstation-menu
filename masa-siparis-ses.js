@@ -7,7 +7,7 @@
   if (!button || !notice || typeof db === 'undefined' || typeof state === 'undefined') return;
 
   let audio = null;
-  let enabled = false;
+  let pendingChime = false;
   let known = null;
   let accountId = null;
   let busy = false;
@@ -15,9 +15,9 @@
   const oldTitle = document.title;
 
   function playChime() {
-    if (!enabled || !audio) return;
+    if (audio?.state !== 'running') { pendingChime = true; return; }
+    pendingChime = false;
     try {
-      if (audio.state === 'suspended') audio.resume().catch(() => {});
       const start = audio.currentTime + 0.03;
       for (const [offset, frequency, duration] of [
         [0, 784, .20], [.24, 1047, .28], [.73, 784, .20], [.98, 1047, .36]
@@ -37,28 +37,31 @@
     } catch (error) { console.warn('Sipariş sesi:', error); }
   }
 
-  button.addEventListener('click', async () => {
-    if (enabled) {
-      enabled = false;
-      button.textContent = '🔔 Sipariş sesini aç';
-      button.setAttribute('aria-pressed', 'false');
-      return;
-    }
+  const Audio = window.AudioContext || window.webkitAudioContext;
+  button.removeAttribute('aria-pressed');
+  button.textContent = '🔊 Sipariş sesi başlatılıyor';
+
+  async function unlockAudio() {
+    if (!Audio || audio?.state === 'running') return;
     try {
-      const Constructor = window.AudioContext || window.webkitAudioContext;
-      if (!Constructor) throw new Error('Bu tarayıcı ses özelliğini desteklemiyor.');
-      audio ||= new Constructor();
+      audio ||= new Audio();
       await audio.resume();
-      enabled = true;
       button.textContent = '🔊 Sipariş sesi açık';
-      button.setAttribute('aria-pressed', 'true');
-      playChime(); // Açıldığına dair kısa test sesi.
-      await checkOrders();
+      if (pendingChime && state.user) playChime();
     } catch (error) {
-      notice.hidden = false;
-      notice.textContent = 'Ses açılamadı: ' + error.message;
+      button.textContent = '🔊 Tarayıcıda otomatik sese izin verin';
+      console.warn('Sipariş sesi:', error);
     }
-  });
+  }
+
+  if (Audio) {
+    document.addEventListener('click', unlockAudio, { capture: true });
+    document.addEventListener('keydown', unlockAudio, { capture: true });
+    unlockAudio();
+  } else {
+    button.disabled = true;
+    button.textContent = 'Sipariş sesi desteklenmiyor';
+  }
 
   notice.addEventListener('click', () => {
     notice.hidden = true;
@@ -75,9 +78,7 @@
         cycle++;
         notice.hidden = true;
         document.title = oldTitle;
-        enabled = false;
-        button.textContent = '🔔 Sipariş sesini aç';
-        button.setAttribute('aria-pressed', 'false');
+        pendingChime = false;
       }
       return;
     }
