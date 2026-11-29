@@ -112,13 +112,39 @@ $('#newOrderAlert').addEventListener('click',()=>{
 window.addEventListener('focus',()=>{checkNewOrders();if(!$('#ordersView').classList.contains('hidden'))loadOrders()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkNewOrders();if(!$('#ordersView').classList.contains('hidden'))loadOrders()}});
 
+const finishedOrderStatuses=['delivered','cancelled'];
+let showArchivedOrders=false,orderLoadSequence=0,archiveWriteBusy=false;
+async function changeOrderArchive(archive,id=null){
+ if(archiveWriteBusy)return;
+ if(archive&&!id&&!confirm('Teslim edilen ve iptal edilen siparişler arşive taşınsın mı?'))return;
+ archiveWriteBusy=true;
+ ++orderLoadSequence;
+ const all=$('#archiveFinishedOrders');
+ all.disabled=true;
+ try{
+  let query=db.from('orders').update({archived_at:archive?new Date().toISOString():null});
+  query=archive?query.is('archived_at',null).in('status',finishedOrderStatuses):query.not('archived_at','is',null);
+  if(id)query=query.eq('id',id);
+  const {error}=await query;
+  if(error)throw error;
+ }catch(error){message('Sipariş arşivi güncellenemedi. '+error.message,true);}
+ finally{
+  archiveWriteBusy=false;
+  all.disabled=false;
+  await loadOrders();
+ }
+}
 async function loadOrders(){
- if(!db||$('#ordersView').classList.contains('hidden')||$('#dashboard').classList.contains('hidden'))return;
+ if(!db||archiveWriteBusy||$('#ordersView').classList.contains('hidden')||$('#dashboard').classList.contains('hidden'))return;
  const el=$('#ordersList');
- const {data,error}=await db.from('orders').select('id,loca_code,status,total,note,created_at,order_items(product_name,qty,unit_price)').order('created_at',{ascending:false}).limit(100);
+ const sequence=++orderLoadSequence;
+ const query=db.from('orders').select('id,loca_code,status,total,note,created_at,order_items(product_name,qty,unit_price)');
+ const {data,error}=await (showArchivedOrders?query.not('archived_at','is',null):query.is('archived_at',null))
+  .order('created_at',{ascending:false}).limit(100);
+ if(sequence!==orderLoadSequence)return;
  if(error){el.textContent='Siparişler alınamadı: '+error.message+' (siparis-kurulum.sql çalıştırıldı mı?)';return}
  el.replaceChildren();
- if(!data.length){el.textContent='Henüz sipariş yok.';return}
+ if(!data.length){el.textContent=showArchivedOrders?'Arşivde sipariş yok.':'Listede sipariş yok.';return}
  for(const o of data){
   const card=document.createElement('article');card.className='order-card';
   const title=document.createElement('h3');title.textContent=(orderLabels[o.loca_code]||o.loca_code)+' · '+money(o.total);card.append(title);
@@ -127,11 +153,30 @@ async function loadOrders(){
   if(o.note){const d=document.createElement('p');d.textContent='Not: '+o.note;card.append(d)}
   const sel=document.createElement('select');sel.setAttribute('aria-label','Sipariş durumu');
   for(const [key,label] of Object.entries(statusLabels)){const opt=document.createElement('option');opt.value=key;opt.textContent=label;sel.append(opt)}sel.value=o.status;
-  sel.onchange=async()=>{sel.disabled=true;const {error}=await db.from('orders').update({status:sel.value}).eq('id',o.id);if(error)message(error.message,true);sel.disabled=false;await loadOrders()};
-  card.append(sel);el.append(card);
+  sel.onchange=async()=>{sel.disabled=true;const {error}=await db.from('orders').update({status:sel.value}).eq('id',o.id).is('archived_at',null);if(error)message(error.message,true);sel.disabled=false;await loadOrders()};
+  sel.disabled=showArchivedOrders;
+  card.append(sel);
+  if(showArchivedOrders||finishedOrderStatuses.includes(o.status)){
+   const archiveButton=document.createElement('button');
+   const archive=!showArchivedOrders;
+   archiveButton.type='button';
+   archiveButton.className='btn secondary';
+   archiveButton.textContent=archive?'Arşive al':'Listeye geri al';
+   archiveButton.onclick=()=>changeOrderArchive(archive,o.id);
+   card.append(archiveButton);
+  }
+  el.append(card);
  }
 }
 $('#refreshOrders').addEventListener('click',loadOrders);
+$('#archiveFinishedOrders').addEventListener('click',()=>changeOrderArchive(true));
+$('#toggleOrderArchive').addEventListener('click',()=>{
+ showArchivedOrders=!showArchivedOrders;
+ $('#toggleOrderArchive').textContent=showArchivedOrders?'Gelen siparişlere dön':'Arşivi göster';
+ $('#archiveFinishedOrders').hidden=showArchivedOrders;
+ $('#ordersList').textContent='Yükleniyor…';
+ loadOrders();
+});
 // Sipariş takibi giriş yapılınca otomatik başlatılır.
 
 
