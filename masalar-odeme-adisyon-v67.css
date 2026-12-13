@@ -1,0 +1,280 @@
+/* Beta Playstation V67 — Hesabi Kapat / Odeme Al ekraninda Adisyon icerigi butonu ve paneli.
+   Mevcut odeme, iskonto ve kapatma mantigini degistirmez. */
+.v67-pay-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 0 10px;
+}
+.v67-pay-meta-row > p {
+  margin: 0;
+}
+.v67-adisyon-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 13px;
+  border-radius: 8px;
+  border: 1px solid #a64d60;
+  background: #362028;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .15s, border-color .15s, transform .08s;
+}
+.v67-adisyon-btn:hover,
+.v67-adisyon-btn:focus-visible {
+  background: #5c2737;
+  border-color: #e45c74;
+  outline: 2px solid #ff6878;
+  outline-offset: 1px;
+}
+.v67-adisyon-btn.is-open {
+  background: #8f1f36;
+  border-color: #ff6e82;
+}
+.v67-adisyon-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #1a1115;
+  border: 1px solid #6f3b49;
+  color: #ffd3da;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.v67-adisyon-btn.is-open .v67-adisyon-badge {
+  background: #4e1020;
+  border-color: #ff99a8;
+  color: #fff;
+}
+.v67-adisyon-arrow {
+  font-size: 12px;
+  opacity: .9;
+}
+
+.v67-adisyon-panel {
+  margin: 0 0 14px;
+  border-radius: 10px;
+  border: 1px solid #7d3a4b;
+  background: #131015;
+  color: #fff;
+  overflow: hidden;
+  box-shadow: 0 8px 24px #0006;
+}
+.v67-adisyon-panel[hidden],
+.v67-adisyon-btn[hidden] {
+  display: none !important;
+}
+.v67-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: #24171e;
+  border-bottom: 1px solid #4d2a35;
+}
+.v67-panel-head strong {
+  font-size: 14px;
+  color: #ffd5dc;
+}
+.v67-panel-close {
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid #744755;
+  background: #332029;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.v67-panel-close:hover,
+.v67-panel-close:focus-visible {
+  background: #5b2938;
+  outline: 2px solid #ff6878;
+  outline-offset: 1px;
+}
+.v67-panel-body {
+  padding: 12px 14px;
+  max-height: 290px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.v67-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.v67-meta-chip {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #221c22;
+  border: 1px solid #44353d;
+  color: #d7ccd1;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.v67-section-title {
+  margin: 12px 0 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #3c2931;
+  color: #ff889a;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .2px;
+  text-transform: uppercase;
+}
+.v67-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid #2b2228;
+  font-size: 13px;
+}
+.v67-line:last-child {
+  border-bottom: 0;
+}
+.v67-line-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.v67-line-sub {
+  display: block;
+  font-size: 11px;
+  color: #a99ca3;
+  margin-top: 2px;
+}
+.v67-line strong {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.v67-game-line {
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: #1d171c;
+  border: 1px solid #3a2b32;
+  border-bottom: 1px solid #3a2b32;
+  margin-bottom: 6px;
+}
+.v67-empty {
+  margin: 8px 0;
+  font-size: 13px;
+  color: #afa2a9;
+}
+.v67-totals {
+  margin-top: 10px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: #23141c;
+  border: 1px solid #592d3b;
+}
+.v67-totals .v67-line {
+  padding: 5px 0;
+  border-bottom-color: #3f2430;
+}
+.v67-totals .v67-grand {
+  font-size: 15px;
+  font-weight: 800;
+  color: #82f0b0;
+  padding-top: 7px;
+}
+.v67-seg-list {
+  margin: 6px 0 8px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: #19151a;
+  border: 1px dashed #473640;
+}
+.v67-seg-list .v67-line {
+  font-size: 12px;
+  padding: 4px 0;
+}
+
+/* Acik tema destegi */
+html[data-masalar-theme="light"] .v67-adisyon-btn {
+  background: #f8ebee !important;
+  border-color: #c77b8b !important;
+  color: #6d1427 !important;
+}
+html[data-masalar-theme="light"] .v67-adisyon-btn:hover,
+html[data-masalar-theme="light"] .v67-adisyon-btn.is-open {
+  background: #b8213d !important;
+  border-color: #9e1730 !important;
+  color: #fff !important;
+}
+html[data-masalar-theme="light"] .v67-adisyon-badge {
+  background: #fff !important;
+  border-color: #d6a4b0 !important;
+  color: #7c182c !important;
+}
+html[data-masalar-theme="light"] .v67-adisyon-btn.is-open .v67-adisyon-badge,
+html[data-masalar-theme="light"] .v67-adisyon-btn:hover .v67-adisyon-badge {
+  background: #8a152b !important;
+  border-color: #ffbcc8 !important;
+  color: #fff !important;
+}
+html[data-masalar-theme="light"] .v67-adisyon-panel {
+  background: #fff !important;
+  border-color: #c9d4df !important;
+  color: #1b2530 !important;
+  box-shadow: 0 8px 20px #1b253018;
+}
+html[data-masalar-theme="light"] .v67-panel-head {
+  background: #f3f6f9 !important;
+  border-bottom-color: #d5dee7 !important;
+}
+html[data-masalar-theme="light"] .v67-panel-head strong {
+  color: #7d172c !important;
+}
+html[data-masalar-theme="light"] .v67-panel-close {
+  background: #fff !important;
+  border-color: #becbd7 !important;
+  color: #1b2530 !important;
+}
+html[data-masalar-theme="light"] .v67-meta-chip {
+  background: #f3f6f9 !important;
+  border-color: #d2dce6 !important;
+  color: #364758 !important;
+}
+html[data-masalar-theme="light"] .v67-section-title {
+  color: #9c1e35 !important;
+  border-bottom-color: #dde5ed !important;
+}
+html[data-masalar-theme="light"] .v67-line {
+  border-bottom-color: #e4ebf1 !important;
+}
+html[data-masalar-theme="light"] .v67-line-sub,
+html[data-masalar-theme="light"] .v67-empty {
+  color: #556677 !important;
+}
+html[data-masalar-theme="light"] .v67-game-line,
+html[data-masalar-theme="light"] .v67-seg-list {
+  background: #f7f9fb !important;
+  border-color: #d6e0e9 !important;
+}
+html[data-masalar-theme="light"] .v67-totals {
+  background: #eef8f2 !important;
+  border-color: #9dc9ae !important;
+}
+html[data-masalar-theme="light"] .v67-totals .v67-line {
+  border-bottom-color: #cfe4d7 !important;
+}
+html[data-masalar-theme="light"] .v67-totals .v67-grand {
+  color: #135f39 !important;
+}
+
+@media print {
+  #betaPayAdisyonBtn,
+  #betaPayAdisyonPanel {
+    display: none !important;
+  }
+}
