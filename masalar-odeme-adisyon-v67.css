@@ -272,6 +272,20 @@ html[data-masalar-theme="light"] .v67-totals .v67-grand {
   color: #135f39 !important;
 }
 
+.v67-summary-adisyon span {
+  color: #ffd5dc;
+}
+.v67-summary-adisyon strong {
+  color: #ffb0be;
+  font-variant-numeric: tabular-nums;
+}
+html[data-masalar-theme="light"] .v67-summary-adisyon span {
+  color: #7d172c !important;
+}
+html[data-masalar-theme="light"] .v67-summary-adisyon strong {
+  color: #9c1e35 !important;
+}
+
 @media print {
   #betaPayAdisyonBtn,
   #betaPayAdisyonPanel {

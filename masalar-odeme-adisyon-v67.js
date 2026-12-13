@@ -8,6 +8,7 @@
   const form = document.getElementById('paymentForm');
   const tableNameEl = document.getElementById('paymentTableName');
   const grossEl = form?.querySelector('.payment-gross');
+  const summaryEl = document.getElementById('paymentSummary');
   if (!dialog || !embedded || !form || !tableNameEl || !grossEl) return;
   if (document.getElementById('betaPayAdisyonBtn')) return;
 
@@ -231,12 +232,36 @@
     }
   }
 
+  function syncSummaryRow() {
+    if (!summaryEl) return;
+    const r = typeof receiptSnapshot !== 'undefined' ? receiptSnapshot : null;
+    if (!r || embedded.hidden) return;
+    const firstLine = summaryEl.querySelector('.payment-line');
+    if (!firstLine) return;
+    let row = summaryEl.querySelector('#v67SummaryAdisyonRow');
+    if (!row) {
+      row = document.createElement('div');
+      row.id = 'v67SummaryAdisyonRow';
+      row.className = 'payment-line v67-summary-adisyon';
+      const lbl = document.createElement('span');
+      lbl.textContent = 'Adisyon toplamı';
+      const val = document.createElement('strong');
+      val.id = 'v67SummaryAdisyonVal';
+      row.append(lbl, val);
+      const isGrossFirst = (firstLine.textContent || '').includes('Hesap tutarı');
+      firstLine.insertAdjacentElement(isGrossFirst ? 'afterend' : 'beforebegin', row);
+    }
+    const valEl = row.querySelector('#v67SummaryAdisyonVal');
+    if (valEl) valEl.textContent = formatMoney(r.orders);
+  }
+
   function syncState(resetCollapse = false) {
     const r = getSnapshot();
     const visible = Boolean(r && !embedded.hidden);
     btn.hidden = !visible;
     if (!visible) {
       setExpanded(false);
+      syncSummaryRow();
       return;
     }
     const items = Array.isArray(r.items) ? r.items : [];
@@ -247,6 +272,7 @@
     } else if (!panel.hidden) {
       renderPanel();
     }
+    syncSummaryRow();
   }
 
   btn.addEventListener('click', () => {
@@ -280,7 +306,22 @@
     };
   }
 
+  if (typeof updatePaymentPreview === 'function') {
+    const origUpdatePreview = updatePaymentPreview;
+    updatePaymentPreview = function (...args) {
+      const out = origUpdatePreview.apply(this, args);
+      syncSummaryRow();
+      return out;
+    };
+  }
+
   const observer = new MutationObserver(() => syncState(true));
   observer.observe(embedded, { attributes: true, attributeFilter: ['hidden'] });
+  if (summaryEl) {
+    const summaryObserver = new MutationObserver(() => {
+      if (!summaryEl.querySelector('#v67SummaryAdisyonRow')) syncSummaryRow();
+    });
+    summaryObserver.observe(summaryEl, { childList: true });
+  }
   syncState(true);
 })();
