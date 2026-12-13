@@ -1,0 +1,66 @@
+/* Beta Playstation V68 — Masa Ayarlari penceresinde Masayi Sil butonu */
+#tableDialog .v68-footer-row {
+  justify-content: space-between !important;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+#tableDialog .v68-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-left: auto;
+}
+#tableDialog #betaDeleteTableBtn {
+  background: #4d1722;
+  border: 1px solid #c9475c;
+  color: #ffdce2;
+  padding: 10px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+#tableDialog #betaDeleteTableBtn:hover:not(:disabled),
+#tableDialog #betaDeleteTableBtn:focus-visible:not(:disabled) {
+  background: #b51c36;
+  border-color: #ff697e;
+  color: #fff;
+  outline: 2px solid #ff7a8d;
+  outline-offset: 1px;
+}
+#tableDialog #betaDeleteTableBtn:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+#tableDialog #betaDeleteTableBtn[hidden],
+#tableDialog #betaDeleteTableNote[hidden] {
+  display: none !important;
+}
+#tableDialog #betaDeleteTableNote {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: #2b181e;
+  border: 1px solid #753947;
+  color: #ffbac4;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* Acik tema destegi */
+html[data-masalar-theme="light"] #tableDialog #betaDeleteTableBtn {
+  background: #fff1f3 !important;
+  border-color: #d0586d !important;
+  color: #9e1830 !important;
+}
+html[data-masalar-theme="light"] #tableDialog #betaDeleteTableBtn:hover:not(:disabled) {
+  background: #c21c38 !important;
+  border-color: #a3132c !important;
+  color: #fff !important;
+}
+html[data-masalar-theme="light"] #tableDialog #betaDeleteTableNote {
+  background: #fff2f4 !important;
+  border-color: #dfb0b9 !important;
+  color: #8c1c2f !important;
+}
