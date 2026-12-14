@@ -19,7 +19,7 @@
         <a id="betaQrGoogle" class="beta-qr-link" target="_blank" rel="noopener noreferrer"><span class="beta-qr-item"><span class="beta-qr-emoji" aria-hidden="true">⭐</span> Google Yorumlar</span><span class="beta-qr-arrow" aria-hidden="true">›</span></a>
       </nav>
       <div id="betaQrMessage" class="beta-qr-message" role="status"></div>
-      <p class="beta-qr-note">Sipariş vermek için locanızdaki QR kodu kullanın.</p>
+      <p class="beta-qr-note">Sipariş için personele başvurun.</p>
     </div>`;
   document.body.appendChild(root);
   const previousOverflow = document.body.style.overflow;
