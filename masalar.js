@@ -965,35 +965,22 @@ function paymentTotal(){
 function paymentUpfront(){
  return receiptAccount?.upfront??0;
 }
-function discountValue(gross){
- const n=Number($('payDiscount').value||0);
- if(!Number.isFinite(n)||n<0)throw Error('İskonto geçersiz.');
- const val=$('payDiscountType').value==='percent'?Math.round(cents(gross)*n/100):cents(n);
- if($('payDiscountType').value==='percent'&&n>100)throw Error('İskonto %100 üzerinde olamaz.');
- if(val>cents(gross))throw Error('İskonto toplam tutarı aşamaz.');
- return fromCents(val);
-}
 function updatePaymentPreview(){
  const total=paymentTotal(),advance=paymentUpfront();
  try{
-  const discount=discountValue(Math.max(0,total-advance)),net=fromCents(cents(total)-cents(advance)-cents(discount));
-  const cash=Number($('payCash').value||0),card=Number($('payCard').value||0);
-  if(!Number.isFinite(cash)||!Number.isFinite(card)||cash<0||card<0)throw Error('Ödeme tutarları geçersiz.');
-  const diff=fromCents(cents(net)-cents(cash)-cents(card));
-  $('paymentAdvance').textContent=money(advance);
-  $('paymentSummary').innerHTML=`<div class="payment-line"><span>Hesap tutarı</span><strong>${money(total)}</strong></div><div class="payment-line"><span>Önceden tahsil edilen</span><strong>− ${money(advance)}</strong></div><div class="payment-line"><span>İskonto</span><strong>− ${money(discount)}</strong></div><div class="payment-line payment-net"><span>Ödenecek</span><strong>${money(net)}</strong></div><div class="payment-line"><span>Nakit + Kart</span><strong>${money(cash+card)}</strong></div><div class="payment-line"><span>${diff>=0?'Kalan':'Fazla girilen'}</span><strong>${money(Math.abs(diff))}</strong></div>`;
-  $('paymentSave').disabled=diff!==0;
-  $('paymentWarning').textContent=diff===0?'Tutarlar eşleşiyor; ödemeyi kaydedebilirsin.':'Nakit ve kart toplamı ödenecek tutara eşit olmalı.';
- }catch(e){$('paymentSummary').textContent='Kontrol: '+e.message;$('paymentSave').disabled=true;$('paymentWarning').textContent=e.message}
+  const net=fromCents(Math.max(0,cents(total)-cents(advance)));
+  $('paymentSummary').innerHTML=`<div class="payment-line"><span>Hesap tutarı</span><strong>${money(total)}</strong></div><div class="payment-line"><span>Önceden tahsil edilen</span><strong>− ${money(advance)}</strong></div><div class="payment-line payment-net"><span>Ödenecek</span><strong>${money(net)}</strong></div>`;
+  $('paymentSave').disabled=false;
+  $('paymentWarning').textContent='';
+ }catch(e){$('paymentSummary').textContent='Kontrol: '+e.message;$('paymentSave').disabled=false;$('paymentWarning').textContent=e.message}
 }
 function fillPendingPayment(id){
  paymentSessionId=id;
  $('paymentTableName').textContent=receiptSnapshot.name;
  $('paymentGross').textContent=money(paymentTotal());
- $('paymentForm').reset();$('payDiscountType').value='amount';$('payDiscount').value='0';
- $('payCash').value='0';$('payCard').value=Math.max(0,paymentTotal()-paymentUpfront()).toFixed(2);
- for(const input of $('paymentForm').querySelectorAll('input,select'))input.disabled=false;
+ $('paymentForm').reset();
  $('paymentSave').hidden=false;
+ $('paymentSave').disabled=false;
  $('paymentSave').textContent='✓ Hesabı Kapat ve Ödemeyi Kaydet';
  updatePaymentPreview();
 }
@@ -1004,40 +991,32 @@ function fillPayment(id){
  const paid=receiptAccount.paid;
  $('paymentTableName').textContent=state.tables.find(t=>t.id===s.table_id)?.name||'Masa';
  $('paymentGross').textContent=money(paymentTotal());
- $('paymentForm').reset();$('payDiscountType').value='amount';$('payDiscount').value='0';
- $('payCash').value=Math.max(0,paymentTotal()-paymentUpfront()).toFixed(2);$('payCard').value='0';
+ $('paymentForm').reset();
  const disabled=Boolean(paid);
- for(const input of $('paymentForm').querySelectorAll('input,select'))input.disabled=disabled;
  $('paymentSave').hidden=disabled;
+ $('paymentSave').disabled=disabled;
  if(disabled){
   $('paymentSummary').innerHTML=`<div class="payment-line"><span>Önceden alınan</span><strong>${money(paymentUpfront())}</strong></div><div class="payment-line"><span>İskonto</span><strong>${money(paid.discount_amount)}</strong></div><div class="payment-line"><span>Nakit</span><strong>${money(paid.cash_amount)}</strong></div><div class="payment-line"><span>Kart</span><strong>${money(paid.card_amount)}</strong></div><div class="payment-line payment-net"><span>Tahsil edilen</span><strong>${money(Number(paid.cash_amount)+Number(paid.card_amount))}</strong></div>`;
   $('paymentWarning').textContent='✓ Ödeme daha önce kaydedildi. İkinci tahsilat yapılamaz.';
- }else updatePaymentPreview();
+ }else{
+  $('paymentSave').textContent='✓ Ödemeyi Kaydet';
+  updatePaymentPreview();
+ }
 }
 async function openPayment(id){
  await showReceipt(id);
 
 }
-for(const id of ['payDiscountType','payDiscount','payCash','payCard'])$(id).addEventListener('input',updatePaymentPreview);
 let paymentSaving=false;
 async function savePaymentRecord(){
  const button=$('paymentSave');
  if(button.disabled||!paymentSessionId||paymentSaving||receiptAccount?.paid)return false;
  const id=paymentSessionId;
- const fields=[...$('paymentForm').querySelectorAll('input,select')];
  paymentSaving=true;
  button.disabled=true;
- fields.forEach(field=>field.disabled=true);
- $('paymentWarning').textContent='Ödeme kaydediliyor…';
+ $('paymentWarning').textContent='Hesap kapatılıyor ve ödeme kaydediliyor…';
  let status='';
  try{
-  const total=paymentTotal(),upfront=paymentUpfront(),products=receiptSnapshot.orders;
-  const discount=discountValue(Math.max(0,total-upfront));
-  const cash=Number($('payCash').value||0),card=Number($('payCard').value||0);
-  if(![cash,card].every(n=>Number.isFinite(n)&&n>=0))throw Error('Nakit ve kart tutarları geçersiz.');
-  if(cents(cash)+cents(card)!==cents(total)-cents(upfront)-cents(discount)){
-   throw Error('Nakit ve kart toplamı ödenecek tutara eşit olmalı.');
-  }
   if(!receiptClosed){
    const bill=await closeReceiptAccount(id);
    receiptClosed=true;
@@ -1049,22 +1028,16 @@ async function savePaymentRecord(){
    $('paymentGross').textContent=money(bill.total);
    $('paymentSave').textContent='✓ Ödemeyi Kaydet';
    $('receiptCancel').textContent='Kapat';
-   $('receiptWarning').textContent='Hesap kapatıldı. Ödeme kaydı bekleniyor.';
-   if(cents(total)!==cents(bill.total)||cents(products)!==cents(bill.products)||cents(upfront)!==cents(bill.upfront)){
-    const due=fromCents(cents(bill.total)-cents(bill.upfront)-cents(discountValue(Math.max(0,bill.total-bill.upfront))));
-    if(cash===0&&due>=0)$('payCard').value=due.toFixed(2);
-    else if(card===0&&due>=0)$('payCash').value=due.toFixed(2);
-    status='Kesin tutar değişti. Güncel tutarı kontrol edip yeniden onaylayın.';
-    setTimeout(()=>reload(true),0);
-    return false;
-   }
+   $('receiptWarning').textContent='Hesap kapatıldı. Ödeme kaydediliyor…';
   }
   if(!receiptClosed||receiptSnapshot.ended==null)throw Error('Kesin ödeme tutarı doğrulanamadı.');
-  const result=await db.rpc('cafe_record_payment_v26',{p_session_id:id,p_discount_amount:discount,p_cash_amount:cash,p_card_amount:card});
+  const finalTotal=paymentTotal(),finalUpfront=paymentUpfront();
+  const due=fromCents(Math.max(0,cents(finalTotal)-cents(finalUpfront)));
+  const result=await db.rpc('cafe_record_payment_v26',{p_session_id:id,p_discount_amount:0,p_cash_amount:0,p_card_amount:due});
   if(result.error)throw result.error;
   $('receiptDialog').close();
   sessionRevision++;
-  const paid={session_id:id,gross_amount:paymentTotal(),discount_amount:discount};
+  const paid={session_id:id,gross_amount:finalTotal,discount_amount:0,cash_amount:0,card_amount:due};
   state.payments=[...state.payments.filter(row=>row.session_id!==id),paid];
   render();
   setTimeout(()=>reload(true),0);
@@ -1076,7 +1049,6 @@ async function savePaymentRecord(){
  }finally{
   paymentSaving=false;
   if($('receiptDialog').open&&paymentSessionId){
-   fields.forEach(field=>field.disabled=false);
    updatePaymentPreview();
   }
   if(status)$('paymentWarning').textContent=status;
