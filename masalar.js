@@ -1065,24 +1065,32 @@ $('receiptDialog').addEventListener('keydown',event=>{
  void savePaymentRecord();
 });
 
-// V7 Rapor ekranı: geçmiş hesaplar ana masa yükleme sınırından bağımsız alınır.
-const reportDate=d=>{const a=new Date(d);return `${a.getFullYear()}-${String(a.getMonth()+1).padStart(2,'0')}-${String(a.getDate()).padStart(2,'0')}`};
-function initReportDates(){const now=new Date();$('reportTo').value=reportDate(now);const earlier=new Date(now);earlier.setDate(earlier.getDate()-29);$('reportFrom').value=reportDate(earlier)}
+// V7 Rapor ekranı: günlük 10:00–09:59 işletme günü penceresi ile hızlı yüklenir.
+const reportDateTime=d=>{const a=new Date(d),p=n=>String(n).padStart(2,'0');return `${a.getFullYear()}-${p(a.getMonth()+1)}-${p(a.getDate())}T${p(a.getHours())}:${p(a.getMinutes())}`};
+function initReportDates(){
+ const now=new Date();
+ const start=new Date(now.getFullYear(),now.getMonth(),now.getDate(),10,0,0,0);
+ if(now.getHours()<10)start.setDate(start.getDate()-1);
+ const end=new Date(start.getFullYear(),start.getMonth(),start.getDate()+1,9,59,0,0);
+ $('reportFrom').value=reportDateTime(start);
+ $('reportTo').value=reportDateTime(end);
+}
 function switchReports(show){if(show){setDeskTab('reports');$('reportTable').innerHTML='<option value="">Tüm masalar</option>'+state.tables.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');$('reportsView').scrollIntoView({behavior:'smooth',block:'start'});}else{setDeskTab('tables');window.scrollTo({top:0,behavior:'smooth'});}}
-$('showReports').onclick=()=>{switchReports(true);if(!$('reportRows').children.length)loadReport()};
+$('showReports').onclick=()=>{initReportDates();switchReports(true);loadReport()};
 $('backToTables').onclick=()=>switchReports(false);
 $('reportFilters').addEventListener('submit',e=>{e.preventDefault();loadReport()});
-const dateStart=s=>new Date(`${s}T00:00:00`).toISOString();
-const dateEnd=s=>{const d=new Date(`${s}T00:00:00`);d.setDate(d.getDate()+1);return d.toISOString()};
+const dateStart=s=>new Date(s.includes('T')?s:`${s}T10:00:00`).toISOString();
+const dateEnd=s=>{const d=new Date(s.includes('T')?s:`${s}T09:59:00`);d.setMinutes(d.getMinutes()+1);return d.toISOString()};
 const minutesLabel=seconds=>{const m=Math.ceil(Math.max(0,seconds)/60);return `${m} dk (${fmtTime(seconds)})`};
+function setReportStatus(text){const el=$('reportStatus');el.textContent=text||'';el.hidden=!text;}
 let reportLoading=false;
 $('reportRows').addEventListener('click',e=>{const b=e.target.closest('[data-hide-report]');if(b)hideReport(b.dataset.hideReport);});
 async function loadReport(){
  if(reportLoading)return;
  const from=$('reportFrom').value,to=$('reportTo').value,table=$('reportTable').value;
- if(!from||!to||from>to){$('reportStatus').textContent='Başlangıç ve bitiş tarihlerini kontrol edin.';return;}
- reportLoading=true;$('reportStatus').textContent='Kapanan hesaplar yükleniyor...';
- $('reportRows').replaceChildren();$('reportFooter').replaceChildren();$('reportSummary').replaceChildren();
+ if(!from||!to||from>to){setReportStatus('Başlangıç ve bitiş tarihlerini kontrol edin.');return;}
+ reportLoading=true;setReportStatus('Kapanan hesaplar yükleniyor...');
+ $('reportRows').replaceChildren();$('reportFooter').replaceChildren();
  try{
   const fetchSessions=async()=>{
    const list=[];let offset=0;
@@ -1110,7 +1118,7 @@ async function loadReport(){
   };
   const [sessions,hiddenReportIds]=await Promise.all([fetchSessions(),fetchHidden()]);
   const shownSessions=sessions.filter(s=>!hiddenReportIds.has(s.id));
-  if(!shownSessions.length){$('reportStatus').textContent='Seçilen tarih aralığında kapanmış hesap bulunamadı.';return;}
+  if(!shownSessions.length){setReportStatus('Seçilen tarih aralığında kapanmış hesap bulunamadı.');return;}
   const tableNames=new Map(state.tables.map(t=>[t.id,t.name]));
   const summary={count:shownSessions.length,seconds:0,game:0,orders:0,total:0};
   const rows=[];
@@ -1127,9 +1135,8 @@ async function loadReport(){
   }
   $('reportRows').innerHTML=rows.join('');
   $('reportFooter').innerHTML=`<tr><th colspan="3">GENEL TOPLAM · ${summary.count} hesap</th><th>${Math.ceil(summary.seconds/60)} dk</th><th>${money(summary.game)}</th><th>${money(summary.orders)}</th><th>${money(summary.total)}</th><th></th></tr>`;
-  $('reportSummary').innerHTML=`<div><span>Kapanan hesap</span><strong>${summary.count}</strong></div><div><span>Oyun geliri</span><strong>${money(summary.game)}</strong></div><div><span>Adisyon tutarı</span><strong>${money(summary.orders)}</strong></div><div><span>TOPLAM TAHSİLAT</span><strong>${money(summary.total)}</strong></div>`;
-  $('reportStatus').textContent=`${summary.count} kapanmış hesap listelendi. “Rapordan kaldır” işlemi kayıtları veritabanından silmez; yalnızca raporda gizler.`;
- }catch(e){$('reportStatus').textContent='Rapor alınamadı: '+e.message;}
+  setReportStatus('');
+ }catch(e){setReportStatus('Rapor alınamadı: '+e.message);}
  finally{reportLoading=false}
 }
 initReportDates();
