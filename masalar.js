@@ -1076,65 +1076,59 @@ const dateStart=s=>new Date(`${s}T00:00:00`).toISOString();
 const dateEnd=s=>{const d=new Date(`${s}T00:00:00`);d.setDate(d.getDate()+1);return d.toISOString()};
 const minutesLabel=seconds=>{const m=Math.ceil(Math.max(0,seconds)/60);return `${m} dk (${fmtTime(seconds)})`};
 let reportLoading=false;
+$('reportRows').addEventListener('click',e=>{const b=e.target.closest('[data-hide-report]');if(b)hideReport(b.dataset.hideReport);});
 async function loadReport(){
  if(reportLoading)return;
  const from=$('reportFrom').value,to=$('reportTo').value,table=$('reportTable').value;
  if(!from||!to||from>to){$('reportStatus').textContent='Başlangıç ve bitiş tarihlerini kontrol edin.';return;}
- reportLoading=true;$('reportStatus').textContent='Kapanan hesaplar ve adisyon kalemleri yükleniyor...';
+ reportLoading=true;$('reportStatus').textContent='Kapanan hesaplar yükleniyor...';
  $('reportRows').replaceChildren();$('reportFooter').replaceChildren();$('reportSummary').replaceChildren();
  try{
-  // Bütün sayfalar okunur: yalnızca en son 250 hesaba dayanılmaz.
-  const sessions=[];let offset=0;
-  while(true){
-   let q=db.from('cafe_sessions').select('id,table_id,controllers,mode,started_at,ended_at,final_game_amount,final_order_amount,final_total_amount')
-     .not('ended_at','is',null).gte('ended_at',dateStart(from)).lt('ended_at',dateEnd(to))
-     .order('ended_at',{ascending:false}).order('id',{ascending:false}).range(offset,offset+249);
-   if(table)q=q.eq('table_id',table);
-   const r=await q;if(r.error)throw r.error;sessions.push(...(r.data||[]));
-   if(!r.data||r.data.length<250)break;
-   offset+=250;if(offset>=25000)throw Error('Bu tarih aralığında 25.000’den fazla hesap var. Daha kısa bir tarih aralığı seç.');
-  }
-  const hiddenReportIds=new Set();let hOffset=0;while(true){const v=await db.from('cafe_report_hidden_v26').select('session_id').range(hOffset,hOffset+999);if(v.error)throw v.error;(v.data||[]).forEach(x=>hiddenReportIds.add(x.session_id));if((v.data||[]).length<1000)break;hOffset+=1000;}
+  const fetchSessions=async()=>{
+   const list=[];let offset=0;
+   while(true){
+    let q=db.from('cafe_sessions').select('id,table_id,started_at,ended_at,final_game_amount,final_order_amount,final_total_amount')
+      .not('ended_at','is',null).gte('ended_at',dateStart(from)).lt('ended_at',dateEnd(to))
+      .order('ended_at',{ascending:false}).order('id',{ascending:false}).range(offset,offset+999);
+    if(table)q=q.eq('table_id',table);
+    const r=await q;if(r.error)throw r.error;list.push(...(r.data||[]));
+    if(!r.data||r.data.length<1000)break;
+    offset+=1000;if(offset>=25000)throw Error('Bu tarih aralığında 25.000’den fazla hesap var. Daha kısa bir tarih aralığı seç.');
+   }
+   return list;
+  };
+  const fetchHidden=async()=>{
+   const set=new Set();let hOffset=0;
+   while(true){
+    const v=await db.from('cafe_report_hidden_v26').select('session_id').range(hOffset,hOffset+999);
+    if(v.error)throw v.error;
+    (v.data||[]).forEach(x=>set.add(x.session_id));
+    if((v.data||[]).length<1000)break;
+    hOffset+=1000;
+   }
+   return set;
+  };
+  const [sessions,hiddenReportIds]=await Promise.all([fetchSessions(),fetchHidden()]);
   const shownSessions=sessions.filter(s=>!hiddenReportIds.has(s.id));
   if(!shownSessions.length){$('reportStatus').textContent='Seçilen tarih aralığında kapanmış hesap bulunamadı.';return;}
-  const ids=shownSessions.map(s=>s.id),manual=[],links=[],reportSegments=[];
-  for(let i=0;i<ids.length;i+=100){
-   const slice=ids.slice(i,i+100);
-   const sgs=await db.from('cafe_session_segments').select('session_id,table_id,controllers,hourly_price,short_fee,rounding_step,started_at').in('session_id',slice).order('started_at',{ascending:true}).limit(1000);
-   if(sgs.error)throw sgs.error;reportSegments.push(...(sgs.data||[]));
-   let start=0;while(true){const r=await db.from('cafe_manual_items').select('session_id,product_name,qty,unit_price,voided_at').in('session_id',slice).range(start,start+999);if(r.error)throw r.error;manual.push(...(r.data||[]));if((r.data||[]).length<1000)break;start+=1000;}
-   start=0;while(true){const r=await db.from('cafe_session_orders').select('session_id,order_id').in('session_id',slice).range(start,start+999);if(r.error)throw r.error;links.push(...(r.data||[]));if((r.data||[]).length<1000)break;start+=1000;}
-  }
-  const orders=new Map(),orderIds=[...new Set(links.map(l=>l.order_id))];
-  for(let i=0;i<orderIds.length;i+=100){const r=await db.from('orders').select('id,status,total,order_items(product_name,qty,unit_price)').in('id',orderIds.slice(i,i+100));if(r.error)throw r.error;for(const o of r.data||[])orders.set(o.id,o);}
-  const reportAdvances=new Map(),reportPayments=new Map(),reportPartials=new Map();for(let i=0;i<ids.length;i+=100){const chunk=ids.slice(i,i+100);const [a,p,pp]=await Promise.all([db.from('cafe_session_advances_v26').select('session_id,amount,method').in('session_id',chunk),db.from('cafe_payments').select('session_id,cash_amount,card_amount,discount_amount').in('session_id',chunk),db.from('cafe_partial_payments_v57').select('session_id,amount,method').in('session_id',chunk)]);if(a.error)throw a.error;if(p.error)throw p.error;if(pp.error)throw pp.error;for(const z of a.data||[])reportAdvances.set(z.session_id,z);for(const z of p.data||[])reportPayments.set(z.session_id,z);for(const z of pp.data||[])reportPartials.set(z.session_id,fromCentsSafe((reportPartials.get(z.session_id)||0)+Number(z.amount||0)));}
-  const mBy=new Map(),lBy=new Map();
-  for(const m of manual){if(!mBy.has(m.session_id))mBy.set(m.session_id,[]);mBy.get(m.session_id).push(m)}
-  for(const l of links){if(!lBy.has(l.session_id))lBy.set(l.session_id,[]);lBy.get(l.session_id).push(l.order_id)}
-  const summary={count:shownSessions.length,seconds:0,game:0,qr:0,manual:0,total:0};
+  const tableNames=new Map(state.tables.map(t=>[t.id,t.name]));
+  const summary={count:shownSessions.length,seconds:0,game:0,orders:0,total:0};
   const rows=[];
   for(const s of shownSessions){
    const secs=Math.max(0,Math.floor((new Date(s.ended_at)-new Date(s.started_at))/1000));
-   const manualItems=(mBy.get(s.id)||[]).filter(m=>!m.voided_at),qrIds=lBy.get(s.id)||[];
-   const qrItems=[];
-   let qrTotal=0;
-   for(const id of qrIds){const o=orders.get(id);if(!o||o.status==='cancelled')continue;qrTotal+=Number(o.total||0);for(const p of o.order_items||[])qrItems.push({name:p.product_name,qty:Number(p.qty||0),price:Number(p.unit_price||0)});}
-   const manualTotal=manualItems.reduce((n,m)=>n+Number(m.qty||0)*Number(m.unit_price||0),0);
-   const game=Number(s.final_game_amount||0),total=Number(s.final_total_amount??(game+Number(s.final_order_amount||0)));
-   summary.seconds+=secs;summary.game+=game;summary.qr+=qrTotal;summary.manual+=manualTotal;summary.total+=total;
-   const details=(title,items)=>`<div class="report-group"><b>${title}</b>${items.length?items.map(x=>`<div>${Number(x.qty)} × ${esc(x.name)} — ${money(Number(x.qty)*Number(x.price))}</div>`).join(''):'<div>Yok</div>'}</div>`;
-   const name=state.tables.find(t=>t.id===s.table_id)?.name||'Silinmiş masa';
-   const sSeg=reportSegments.filter(z=>z.session_id===s.id),first=sSeg[0];
-   const changes=sSeg.length>1?`<div class="report-group"><b>Tarife değişiklikleri</b>${sSeg.map(z=>`<div>${new Date(z.started_at).toLocaleString('tr-TR')} · ${esc(state.tables.find(t=>t.id===z.table_id)?.name||'Masa')} · ${z.controllers} Kol · ${money(z.hourly_price)}/saat</div>`).join('')}</div>`:'';
-   const advance=reportAdvances.get(s.id),payment=reportPayments.get(s.id),partial=reportPartials.get(s.id)||0;
-   const payStatus=payment?`<small class="paid-state">✓ Ödendi · açılış ${money(advance?.amount||0)} · ara ödeme ${money(partial)} · kapanış ${money(Number(payment.cash_amount)+Number(payment.card_amount)-Number(advance?.amount||0)-partial)}</small>`:advance?`<small class="partial-state">◐ Açılışta ${money(advance.amount)} alındı · ara ödeme ${money(partial)} · kalan bekliyor</small>`:partial?`<small class="partial-state">◐ Ara ödeme ${money(partial)} alındı · kapanış tahsilatı bekliyor</small>`:'<small class="unpaid-state">⚠ Tahsilat kaydı yok</small>';
-   rows.push(`<tr><td><strong>${esc(name)}</strong><br><small class="report-start">🟢 Açılış: ${new Date(s.started_at).toLocaleString('tr-TR')} · ${Number(first?.controllers||s.controllers)} Kol</small><br><small class="report-end">🔴 Kapanış: ${new Date(s.ended_at).toLocaleString('tr-TR')}</small><br><small>${s.mode==='timed'?'Süreli':'Süresiz'}</small><details class="report-detail"><summary>Alınanları göster</summary>${details('QR siparişleri',qrItems)}${details('Kasa adisyonu',manualItems.map(m=>({name:m.product_name,qty:m.qty,price:m.unit_price})))}${changes}</details></td><td>${minutesLabel(secs)}</td><td>${money(game)}</td><td>${money(qrTotal)}</td><td>${money(manualTotal)}</td><td><strong>${money(total)}</strong><br>${payStatus}</td><td><button type="button" class="secondary report-hide" data-hide-report="${esc(s.id)}">Rapordan kaldır</button></td></tr>`);
+   const game=Number(s.final_game_amount||0);
+   const orderTotal=Number(s.final_order_amount||0);
+   const total=Number(s.final_total_amount??(game+orderTotal));
+   summary.seconds+=secs;summary.game+=game;summary.orders+=orderTotal;summary.total+=total;
+   const name=tableNames.get(s.table_id)||'Silinmiş masa';
+   const startedText=new Date(s.started_at).toLocaleString('tr-TR');
+   const endedText=new Date(s.ended_at).toLocaleString('tr-TR');
+   rows.push(`<tr><td><strong>${esc(name)}</strong></td><td>${startedText}</td><td>${endedText}</td><td>${minutesLabel(secs)}</td><td>${money(game)}</td><td>${money(orderTotal)}</td><td><strong>${money(total)}</strong></td><td><button type="button" class="secondary report-hide" data-hide-report="${esc(s.id)}">Rapordan kaldır</button></td></tr>`);
   }
   $('reportRows').innerHTML=rows.join('');
-  $('reportFooter').innerHTML=`<tr><th>GENEL TOPLAM · ${summary.count} hesap</th><th>${Math.ceil(summary.seconds/60)} dk</th><th>${money(summary.game)}</th><th>${money(summary.qr)}</th><th>${money(summary.manual)}</th><th>${money(summary.total)}</th><th></th></tr>`;
-  $('reportSummary').innerHTML=`<div><span>Kapanan hesap</span><strong>${summary.count}</strong></div><div><span>Oyun geliri</span><strong>${money(summary.game)}</strong></div><div><span>QR + Kasa adisyonu</span><strong>${money(summary.qr+summary.manual)}</strong></div><div><span>TOPLAM TUTAR</span><strong>${money(summary.total)}</strong></div>`;
-  document.querySelectorAll('[data-hide-report]').forEach(b=>b.addEventListener('click',()=>hideReport(b.dataset.hideReport)));
-  $('reportStatus').textContent=`${summary.count} kapanmış hesap listelendi. Tahsil edildi durumları ayrıca gösterilir. “Rapordan kaldır” işlemi kayıtları veritabanından silmez; yalnızca raporda gizler.`;
+  $('reportFooter').innerHTML=`<tr><th colspan="3">GENEL TOPLAM · ${summary.count} hesap</th><th>${Math.ceil(summary.seconds/60)} dk</th><th>${money(summary.game)}</th><th>${money(summary.orders)}</th><th>${money(summary.total)}</th><th></th></tr>`;
+  $('reportSummary').innerHTML=`<div><span>Kapanan hesap</span><strong>${summary.count}</strong></div><div><span>Oyun geliri</span><strong>${money(summary.game)}</strong></div><div><span>Adisyon tutarı</span><strong>${money(summary.orders)}</strong></div><div><span>TOPLAM TAHSİLAT</span><strong>${money(summary.total)}</strong></div>`;
+  $('reportStatus').textContent=`${summary.count} kapanmış hesap listelendi. “Rapordan kaldır” işlemi kayıtları veritabanından silmez; yalnızca raporda gizler.`;
  }catch(e){$('reportStatus').textContent='Rapor alınamadı: '+e.message;}
  finally{reportLoading=false}
 }
