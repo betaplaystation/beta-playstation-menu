@@ -211,8 +211,7 @@
     addLine(totals, 'Ürünler toplamı', formatMoney(r.orders));
     const acc = typeof receiptAccount !== 'undefined' ? receiptAccount : null;
     if (Number(acc?.advance?.amount || 0) > 0) {
-      const methodLabel = acc.advance.method === 'card' ? 'Kart' : 'Nakit';
-      addLine(totals, `Açılışta alınan (${methodLabel})`, `− ${formatMoney(acc.advance.amount)}`);
+      addLine(totals, 'Açılışta alınan', `− ${formatMoney(acc.advance.amount)}`);
     }
     if (Number(acc?.partial || 0) > 0) {
       addLine(totals, 'Kısmi tahsilat', `− ${formatMoney(acc.partial)}`);

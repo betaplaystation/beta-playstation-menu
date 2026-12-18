@@ -465,11 +465,11 @@ const bulkSelectedTables=()=>state.tables.filter(t=>bulkSelected.has(t.id));
 const bulkRowSession=id=>state.sessions.find(s=>s.table_id===id&&!s.ended_at);
 function renderBulkOpen(){
  const tables=bulkSelectedTables().filter(t=>!active(t));
- $('bulkRows').innerHTML=tables.map(t=>`<tr data-bulk-id="${esc(t.id)}"><th scope="row">${esc(t.name)}</th><td><select data-bulk-field="controllers" aria-label="${esc(t.name)} kol sayısı">${[1,2,3,4].map(i=>`<option value="${i}">${i} kol · ${money(rate(t.id,i))}/saat</option>`).join('')}</select></td><td><select data-bulk-field="mode"><option value="timed" selected>Süreli</option><option value="unlimited">Süresiz</option></select></td><td><select data-bulk-field="entryType"><option value="minutes">Dakika</option><option value="amount">Fiyat (₺)</option></select></td><td><input data-bulk-field="entryValue" type="number" min="0.01" step="any" placeholder="Dakika / ₺" value="60"></td><td><label class="bulk-paid"><input data-bulk-field="paid" type="checkbox"> Peşin alındı</label><select data-bulk-field="payMethod" disabled><option value="card">Kart</option><option value="cash">Nakit</option></select></td></tr>`).join('');
+ $('bulkRows').innerHTML=tables.map(t=>`<tr data-bulk-id="${esc(t.id)}"><th scope="row">${esc(t.name)}</th><td><select data-bulk-field="controllers" aria-label="${esc(t.name)} kol sayısı">${[1,2,3,4].map(i=>`<option value="${i}">${i} kol · ${money(rate(t.id,i))}/saat</option>`).join('')}</select></td><td><select data-bulk-field="mode"><option value="timed" selected>Süreli</option><option value="unlimited">Süresiz</option></select></td><td><select data-bulk-field="entryType"><option value="minutes">Dakika</option><option value="amount">Fiyat (₺)</option></select></td><td><input data-bulk-field="entryValue" type="number" min="0.01" step="any" placeholder="Dakika / ₺" value="60"></td><td><label class="bulk-paid"><input data-bulk-field="paid" type="checkbox"> Peşin alındı</label></td></tr>`).join('');
  $('bulkRows').querySelectorAll('tr').forEach(tr=>{
   const mode=tr.querySelector('[data-bulk-field=mode]');const paid=tr.querySelector('[data-bulk-field=paid]');
-  const update=()=>{const timed=mode.value==='timed';for(const key of ['entryType','entryValue','paid'])tr.querySelector(`[data-bulk-field=${key}]`).disabled=!timed;tr.querySelector('[data-bulk-field=payMethod]').disabled=!timed||!paid.checked};
-  mode.addEventListener('change',update);paid.addEventListener('change',update);
+  const update=()=>{const timed=mode.value==='timed';for(const key of ['entryType','entryValue','paid'])tr.querySelector(`[data-bulk-field=${key}]`).disabled=!timed;if(!timed)paid.checked=false;};
+  mode.addEventListener('change',update);
  });
  $('bulkFooter').innerHTML='';
 }
@@ -485,7 +485,7 @@ function showBulk(mode){
  const n=bulkSelectedTables().filter(t=>mode==='open'?!active(t):!!active(t)).length;
  if(!n)return;
  $('bulkTitle').textContent=mode==='open'?`🎮 ${n} Masaya Toplu Hesap Aç`:`💳 ${n} Masanın Hesabını Kapat`;
- $('bulkHelp').textContent=mode==='open'?'Her masa için ayrı kol sayısı, süreli/süresiz ve dakika ya da fiyat belirle. Tek ekrandan başlat.':'Her masanın oyun ve ürün tutarı ayrı listelenir. Kapanışta kesin tutar sunucuda yeniden hesaplanır; ödeme seçilen yöntemle ayrı ayrı kaydedilir.';
+ $('bulkHelp').textContent=mode==='open'?'Her masa için ayrı kol sayısı, süreli/süresiz ve dakika ya da fiyat belirle. Tek ekrandan başlat.':'Her masanın oyun ve ürün tutarı ayrı listelenir. Kapanışta kesin tutar sunucuda yeniden hesaplanır; her masanın ödemesi ayrı kaydedilir.';
  $('bulkPaymentRow').hidden=mode!=='close';
  $('bulkThead').innerHTML=mode==='open'?'<tr><th>Masa</th><th>Kol</th><th>Hesap türü</th><th>Giriş</th><th>Değer</th><th>Ön ödeme</th></tr>':'<tr><th>Masa</th><th>Kol</th><th>Süre</th><th>Oyun</th><th>Adisyon</th><th>Ön ödeme</th><th>Kalan / Detay</th></tr>';
  $('bulkResult').textContent='';$('bulkSubmit').disabled=false;
@@ -500,7 +500,7 @@ $('bulkDialog').addEventListener('cancel',e=>{if(bulkWorking)e.preventDefault()}
 async function runBulkOpen(){
  const rows=[...$('bulkRows').querySelectorAll('tr[data-bulk-id]')].map(tr=>{
   const v=key=>tr.querySelector(`[data-bulk-field=${key}]`);
-  return {id:tr.dataset.bulkId,name:state.tables.find(t=>t.id===tr.dataset.bulkId)?.name||'Masa',controllers:Number(v('controllers').value),mode:v('mode').value,entryType:v('entryType').value,value:Number(v('entryValue').value),paid:v('paid').checked,payment:v('payMethod').value};
+  return {id:tr.dataset.bulkId,name:state.tables.find(t=>t.id===tr.dataset.bulkId)?.name||'Masa',controllers:Number(v('controllers').value),mode:v('mode').value,entryType:v('entryType').value,value:Number(v('entryValue').value),paid:v('paid').checked};
  });
  for(const x of rows){
   if(rate(x.id,x.controllers)<=0)throw Error(x.name+': Seçili kolun saatlik fiyatını önce Ayarlar bölümünden belirle.');
@@ -514,7 +514,7 @@ async function runBulkOpen(){
    if(r.error)throw r.error;
    let note='';
    if(x.paid&&x.mode==='timed'){
-    const a=await db.rpc('cafe_mark_advance_v26',{p_session_id:r.data,p_method:x.payment});
+    const a=await db.rpc('cafe_mark_advance_v26',{p_session_id:r.data,p_method:'card'});
     if(a.error)note=' (HESAP AÇILDI ancak ön ödeme kaydı başarısız: '+a.error.message+')';
    }
    successes.push(x.name+note);bulkSelected.delete(x.id);
@@ -524,9 +524,9 @@ async function runBulkOpen(){
  await reload(true);
  return {successes,failures};
 }
-function askBulkCloseConfirmation(tables,estimate,method){
+function askBulkCloseConfirmation(tables,estimate){
  const dlg=$('bulkConfirmDialog');
- $('bulkConfirmText').textContent=`${tables.length} masanın hesabı kapatılacak. Ödeme yöntemi: ${method==='card'?'KART':'NAKİT'}.`;
+ $('bulkConfirmText').textContent=`${tables.length} masanın hesabı kapatılacak.`;
  const rows=tables.map(t=>{
   const s=active(t);if(!s)return '';
   const r=receiptData(s),paid=upfrontAmount(s.id);
@@ -545,10 +545,9 @@ function askBulkCloseConfirmation(tables,estimate,method){
 }
 async function runBulkClose(){
  const tables=bulkSelectedTables().filter(t=>active(t));
- const method=$('bulkPaymentMethod').value;
  const estimate=tables.reduce((sum,t)=>{const s=active(t);return sum+Math.max(0,receiptData(s).total-upfrontAmount(s.id))},0);
  // İkinci, büyük onay penceresi: burada onaylanmadan hiçbir hesabı kapatma.
- const approved=await askBulkCloseConfirmation(tables,estimate,method);
+ const approved=await askBulkCloseConfirmation(tables,estimate);
  if(!approved)return;
  const successes=[],failures=[];
  for(const t of tables){
@@ -564,9 +563,9 @@ async function runBulkClose(){
    if(!Number.isFinite(total)||total<0)throw Error('Kesin hesap tutarı geçersiz');
    const due=fromCents(cents(total)-cents(upfrontAmount(s.id)));if(due<0)throw Error('Önceden alınan para kesin hesap tutarını aşıyor; manuel kontrol gerekli.');
    // Yeniden denemede aynı oturuma iki ödeme yazılmaması sunucu RPC kontrolüne dayanır.
-   const payment=await db.rpc('cafe_record_payment_v26',{p_session_id:s.id,p_discount_amount:0,p_cash_amount:method==='cash'?due:0,p_card_amount:method==='card'?due:0});
+   const payment=await db.rpc('cafe_record_payment_v26',{p_session_id:s.id,p_discount_amount:0,p_cash_amount:0,p_card_amount:due});
    if(payment.error)throw Error('Hesap KAPANDI, ÖDEME kaydedilemedi: '+payment.error.message);
-   successes.push(`${t.name}: ${money(total)} (ön ödeme ${money(advanceAmount(s.id))}, ${method==='card'?'kart':'nakit'} ${money(due)})`);
+   successes.push(`${t.name}: ${money(total)} (ön ödeme ${money(advanceAmount(s.id))}, tahsilat ${money(due)})`);
    bulkSelected.delete(t.id);
   }catch(e){failures.push(t.name+': '+e.message)}
   $('bulkResult').textContent=`${successes.length} kapandı/ödendi · ${failures.length} hata · ${successes.length+failures.length}/${tables.length} işlendi`;
@@ -617,18 +616,18 @@ $('tableForm').addEventListener('submit',async e=>{e.preventDefault();const b=e.
  const tariffSave=await db.rpc('cafe_save_tariff_rules_v25',{p_table_id:r.data,p_rules:rules});
  if(tariffSave.error)throw tariffSave.error;
  $('tableDialog').close();await reload();msg('Masa, sıralama ve renk kaydedildi.');}catch(x){msg(x.message,true)}finally{b.disabled=false}});
-let currentTable=null;function openSessionDialog(id){const t=state.tables.find(x=>x.id===id);if(!t||active(t)||openingTables.has(id)||$('sessionDialog').open)return;currentTable=t;$('sessionForm').reset();$('advancePaid').checked=false;$('advanceMethod').value='card';$('mode').value='unlimited';$('sessionTable').value=id;$('sessionTitle').textContent=t.name+' · Hesap Aç';refreshAdvanceControls();updatePreview();$('sessionDialog').showModal();}
+let currentTable=null;function openSessionDialog(id){const t=state.tables.find(x=>x.id===id);if(!t||active(t)||openingTables.has(id)||$('sessionDialog').open)return;currentTable=t;$('sessionForm').reset();$('advancePaid').checked=false;$('mode').value='unlimited';$('sessionTable').value=id;$('sessionTitle').textContent=t.name+' · Hesap Aç';refreshAdvanceControls();updatePreview();$('sessionDialog').showModal();}
 for(const id of ['controllers','mode','entryType','entryValue'])$(id).addEventListener(id==='entryValue'?'input':'change',updatePreview);
 function updatePreview(){if(!currentTable)return;const n=Number($('controllers').value),hourly=rate(currentTable.id,n),mode=$('mode').value,typ=$('entryType').value,val=Number($('entryValue').value);$('timedFields').hidden=mode==='unlimited';$('valueLabel').firstChild.textContent=typ==='minutes'?'Dakika':'Tutar (TL)';$('entryValue').step=typ==='minutes'?'1':'0.01';$('entryValue').placeholder=typ==='minutes'?'Ör. 80':'Ör. 250';if(mode==='unlimited'){const tr=tariff(currentTable.id,n);$('calculated').textContent=`Saatlik: ${money(hourly)} · Aç/Kapa: ${money(tr.short_fee||0)} · Yuvarlama: ${money(tr.rounding_step||5)}`;return;}if(hourly<=0){$('calculated').textContent='Bu kol için saatlik fiyatı önce masa ayarlarından belirle.';return;}if(!Number.isFinite(val)||val<=0){$('calculated').textContent=`Saatlik ${money(hourly)} · Dakika veya tutar gir.`;return;}const tr=tariff(currentTable.id,n),seconds=typ==='minutes'?val*60:Math.round(val*3600/hourly),amount=typ==='minutes'?roundToStep(Math.max(hourly*val/60,Number(tr.short_fee||0)),Number(tr.rounding_step)||5):val;$('calculated').textContent=`Seçim: ${n} Kol · Süre: ${fmtTime(seconds)} · Sabit oyun ücreti: ${money(amount)}`;}
-function refreshAdvanceControls(){const timed=$('mode').value==='timed';$('advanceRow').hidden=!timed;$('advanceMethodRow').hidden=!timed||!$('advancePaid').checked;if(!timed)$('advancePaid').checked=false;}
-$('mode').addEventListener('change',refreshAdvanceControls);$('advancePaid').addEventListener('change',refreshAdvanceControls);
+function refreshAdvanceControls(){const timed=$('mode').value==='timed';$('advanceRow').hidden=!timed;if(!timed)$('advancePaid').checked=false;}
+$('mode').addEventListener('change',refreshAdvanceControls);
 $('sessionForm').addEventListener('submit',async event=>{
  event.preventDefault();
  const button=event.currentTarget.querySelector('[type=submit]');
  const tableId=$('sessionTable').value,controllers=Number($('controllers').value);
  const mode=$('mode').value,timed=mode==='timed',entryType=$('entryType').value;
  const value=timed?Number($('entryValue').value):null;
- const advanceMethod=timed&&$('advancePaid').checked?$('advanceMethod').value:null;
+ const advancePaid=timed&&$('advancePaid').checked;
  if(button.disabled||openingTables.has(tableId))return;
  if(timed&&(!Number.isFinite(value)||value<=0)){msg('Pozitif bir dakika veya tutar gir.',true);return;}
  button.disabled=true;
@@ -642,7 +641,7 @@ $('sessionForm').addEventListener('submit',async event=>{
   const id=result.data;
   openingTables.set(tableId,'DOLU');
   updateDesktopTimers();
-  const advanceRequest=advanceMethod?db.rpc('cafe_mark_advance_v26',{p_session_id:id,p_method:advanceMethod}):null;
+  const advanceRequest=advancePaid?db.rpc('cafe_mark_advance_v26',{p_session_id:id,p_method:'card'}):null;
   const fresh=await db.from('cafe_sessions').select('*').eq('id',id).single();
   if(!fresh.error)applySessionChange(id,fresh.data);
   const advance=await advanceRequest;
@@ -871,7 +870,7 @@ const receiptHTML=r=>`<div class="receipt-brand">BETA <span>PLAYSTATION</span></
  <h3>Alınan ürünler</h3>
  ${r.items.length?`<div class="receipt-products">${r.items.map(i=>`<div class="receipt-line"><span>${i.qty} × ${esc(i.name)} ${i.source==='manual'?'<small>• Manuel</small>':''} <small>(${money(i.price)} / adet)</small></span><strong>${money(i.qty*i.price)}</strong></div>`).join('')}</div>`:'<p class="muted">Bu hesapta ürün siparişi bulunmuyor.</p>'}
  <div class="receipt-line receipt-subtotal"><span>Ürün toplamı</span><strong>${money(r.orders)}</strong></div>
- ${Number(receiptAccount?.advance?.amount||0)>0?`<div class="receipt-line"><span>✓ Açılışta tahsil edildi (${receiptAccount?.advance?.method==='card'?'Kart':'Nakit'})</span><strong>${money(receiptAccount.advance.amount)}</strong></div>`:''}
+ ${Number(receiptAccount?.advance?.amount||0)>0?`<div class="receipt-line"><span>✓ Açılışta tahsil edildi</span><strong>${money(receiptAccount.advance.amount)}</strong></div>`:''}
  ${receiptAccount?.partial>0?`<div class="receipt-line"><span>✓ Ara tahsilat</span><strong>${money(receiptAccount.partial)}</strong></div>`:''}
  <div class="receipt-line receipt-total"><span>GENEL TOPLAM</span><strong>${money(r.total)}</strong></div>
  <p class="receipt-foot">Bu ekran bir adisyon özetidir, mali fiş değildir. Ödeme kaydı oluşturulmaz.</p>`;
@@ -996,7 +995,8 @@ function fillPayment(id){
  $('paymentSave').hidden=disabled;
  $('paymentSave').disabled=disabled;
  if(disabled){
-  $('paymentSummary').innerHTML=`<div class="payment-line"><span>Önceden alınan</span><strong>${money(paymentUpfront())}</strong></div><div class="payment-line"><span>İskonto</span><strong>${money(paid.discount_amount)}</strong></div><div class="payment-line"><span>Nakit</span><strong>${money(paid.cash_amount)}</strong></div><div class="payment-line"><span>Kart</span><strong>${money(paid.card_amount)}</strong></div><div class="payment-line payment-net"><span>Tahsil edilen</span><strong>${money(Number(paid.cash_amount)+Number(paid.card_amount))}</strong></div>`;
+  const disc=Number(paid.discount_amount||0);
+  $('paymentSummary').innerHTML=`<div class="payment-line"><span>Önceden alınan</span><strong>${money(paymentUpfront())}</strong></div>${disc>0?`<div class="payment-line"><span>İskonto</span><strong>${money(disc)}</strong></div>`:''}<div class="payment-line payment-net"><span>Tahsil edilen</span><strong>${money(Number(paid.cash_amount)+Number(paid.card_amount))}</strong></div>`;
   $('paymentWarning').textContent='✓ Ödeme daha önce kaydedildi. İkinci tahsilat yapılamaz.';
  }else{
   $('paymentSave').textContent='✓ Ödemeyi Kaydet';
@@ -1200,7 +1200,7 @@ function showTableContext(id,x,y){
  for(const b of contextMenu.querySelectorAll('button')){
   const a=b.dataset.contextAction;
   b.disabled=(a==='manual'||a==='manage'||a==='close')&&!s || a==='restore'&&(!last||!!s);
-  if(a==='partial'){b.disabled=!s;b.title=s?'Masa açık kalırken nakit veya kart ara tahsilatı kaydet':'Kısmi ödeme için önce hesap açılmalı';b.textContent='💰 Kısmi Ödeme';}
+  if(a==='partial'){b.disabled=!s;b.title=s?'Masa açık kalırken ara tahsilat kaydet':'Kısmi ödeme için önce hesap açılmalı';b.textContent='💰 Kısmi Ödeme';}
  }
  contextMenu.hidden=false;contextMenu.style.left=Math.max(8,Math.min(x,window.innerWidth-255))+'px';
  contextMenu.style.top=Math.max(8,Math.min(y,window.innerHeight-305))+'px';
@@ -1237,7 +1237,7 @@ async function hideReport(id){
 // Ayni para kapanista tekrar tahsil edilmez; tum parasal degerler SQL RPC ile onaylanir.
 (function initPartialPaymentsV57(){
  const d=document.createElement('dialog');d.id='partialPayDialogV57';d.className='partial-pay-v57';
- d.innerHTML=`<form id="partialPayFormV57"><div class="modalhead"><h2>💰 Kısmi Ödeme Al</h2><button type="button" class="secondary" id="partialPayCancelXV57">✕</button></div><p id="partialPayNameV57"></p><div class="partial-pay-values"><div>Güncel toplam <strong id="partialPayTotalV57"></strong></div><div>Önceden alınan <strong id="partialPayPreviousV57"></strong></div><div>En fazla tahsil edilebilir <strong id="partialPayMaxV57"></strong></div></div><label>Ödeme tutarı (₺)<input type="number" id="partialPayAmountV57" min="0.01" step="0.01" required></label><label>Ödeme yöntemi<select id="partialPayMethodV57"><option value="cash">💵 Nakit</option><option value="card">💳 Kart</option></select></label><p class="muted" id="partialPayWarningV57">Masa açık kalır. Bu işlem uygulama içi tahsilat kaydıdır; fiziksel POS çekimi yapmaz.</p><div class="row end"><button type="button" class="secondary" id="partialPayCancelV57">Vazgeç</button><button type="submit" id="partialPaySaveV57">Ödemeyi Kaydet</button></div></form>`;
+ d.innerHTML=`<form id="partialPayFormV57"><div class="modalhead"><h2>💰 Kısmi Ödeme Al</h2><button type="button" class="secondary" id="partialPayCancelXV57">✕</button></div><p id="partialPayNameV57"></p><div class="partial-pay-values"><div>Güncel toplam <strong id="partialPayTotalV57"></strong></div><div>Önceden alınan <strong id="partialPayPreviousV57"></strong></div><div>En fazla tahsil edilebilir <strong id="partialPayMaxV57"></strong></div></div><label>Ödeme tutarı (₺)<input type="number" id="partialPayAmountV57" min="0.01" step="0.01" required></label><p class="muted" id="partialPayWarningV57">Masa açık kalır. Bu işlem uygulama içi tahsilat kaydıdır; fiziksel POS çekimi yapmaz.</p><div class="row end"><button type="button" class="secondary" id="partialPayCancelV57">Vazgeç</button><button type="submit" id="partialPaySaveV57">Ödemeyi Kaydet</button></div></form>`;
  document.body.appendChild(d);
  const input=d.querySelector('#partialPayAmountV57'),save=d.querySelector('#partialPaySaveV57');
  let session=null,busy=false,requestId=null;
@@ -1262,16 +1262,16 @@ async function hideReport(id){
  };
  d.querySelector('#partialPayFormV57').addEventListener('submit',async e=>{
   e.preventDefault();if(busy||!session)return;
-  const amount=Number(input.value),method=d.querySelector('#partialPayMethodV57').value;
+  const amount=Number(input.value);
   if(!Number.isFinite(amount)||amount<=0||Math.round(amount*100)!==amount*100&&Math.abs(amount*100-Math.round(amount*100))>0.0001){msg('En fazla iki ondalıklı, pozitif bir tutar gir.',true);return;}
-  if(!confirm(`${money(amount)} ${method==='card'?'KART':'NAKİT'} kısmi tahsilat kaydedilsin mi? Masa açık kalacak.`))return;
+  if(!confirm(`${money(amount)} kısmi tahsilat kaydedilsin mi? Masa açık kalacak.`))return;
   busy=true;save.disabled=true;
   try{
-   const r=await db.rpc('cafe_record_partial_v57',{p_session_id:session,p_amount:amount,p_method:method,p_request_id:requestId});
+   const r=await db.rpc('cafe_record_partial_v57',{p_session_id:session,p_amount:amount,p_method:'card',p_request_id:requestId});
    if(r.error)throw r.error;
    d.close();await reload(true);
    if(selectedTableId)selectDeskTable(selectedTableId);
-   msg(`Kısmi ödeme kaydedildi: ${money(amount)} (${method==='cash'?'Nakit':'Kart'}). Masa açık.`);
+   msg(`Kısmi ödeme kaydedildi: ${money(amount)}. Masa açık.`);
   }catch(err){msg('Kısmi ödeme kaydedilemedi: '+err.message,true);d.querySelector('#partialPayWarningV57').textContent=err.message;}
   finally{busy=false;save.disabled=false;}
  });
